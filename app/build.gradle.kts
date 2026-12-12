@@ -9,8 +9,8 @@ android {
         applicationId = "com.localmusic.app"
         minSdk = 33
         targetSdk = 36
-        versionCode = 91
-        versionName = "0.9.1"
+        versionCode = 92
+        versionName = "0.10.0"
     }
     buildFeatures { compose = true }
     compileOptions {

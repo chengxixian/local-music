@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: GPL-3.0-or-later
+﻿// SPDX-License-Identifier: GPL-3.0-or-later
 package com.localmusic.app.ui
 
 import androidx.compose.animation.AnimatedContent
@@ -376,5 +376,26 @@ fun <S> AnimatedContentTransitionScope<S>.coverSwap(direction: Int): ContentTran
     val exit = slideOutHorizontally(tween(260, easing = Motion.Standard)) { (-it * 0.35f * d).toInt() } +
         fadeOut(tween(160)) +
         scaleOut(tween(260, easing = Motion.Standard), targetScale = 0.88f)
+    return (enter togetherWith exit).using(SizeTransform(clip = false))
+}
+
+
+/**
+ * 弹簧版 fade-through（切页用）。
+ *
+ * 和 [fadeThrough] 的区别：位移与缩放走 **spring**，收尾会轻微过冲，手感是「弹到位」而不是
+ * 「匀减速停稳」；透明度仍然用短 tween —— 透明度过冲会看起来像屏幕在闪。
+ */
+fun <S> AnimatedContentTransitionScope<S>.springPageThrough(
+    slidePx: Int = 0,
+    scaleFrom: Float = 0.94f,
+): ContentTransform {
+    val slideInSpec = spring<androidx.compose.ui.unit.IntOffset>(dampingRatio = 0.84f, stiffness = 360f)
+    val scaleInSpec = spring<Float>(dampingRatio = 0.78f, stiffness = 420f)
+    var enter = fadeIn(tween(220, delayMillis = 60, easing = Motion.FadeThroughIn)) +
+        scaleIn(scaleInSpec, initialScale = scaleFrom)
+    if (slidePx != 0) enter += slideInHorizontally(slideInSpec) { slidePx }
+    val exit = fadeOut(tween(90, easing = Motion.FadeThroughOut)) +
+        scaleOut(spring(dampingRatio = 1f, stiffness = 600f), targetScale = 0.99f)
     return (enter togetherWith exit).using(SizeTransform(clip = false))
 }

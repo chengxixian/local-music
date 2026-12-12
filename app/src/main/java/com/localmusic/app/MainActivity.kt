@@ -7,7 +7,9 @@ import android.content.Intent
 import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import kotlinx.coroutines.CancellationException
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.PredictiveBackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
@@ -697,6 +699,21 @@ private fun AppShell() {
     BackHandler(enabled = showAbout) { showAbout = false }
     BackHandler(enabled = pickerSong != null) { pickerSong = null }
 
+    // 页签的预测性返回：不在「曲库」时，返回手势会先预览回到曲库（页面跟手缩小淡出），
+    // 松手才真正切页；中途取消弹回原位。任一浮层开着时让位给浮层自己的返回逻辑。
+    var backPreview by remember { mutableFloatStateOf(0f) }
+    val pageBackBlocked = showEq || showPlaylistMenu || showLanguage || showAbout || pickerSong != null
+    androidx.activity.compose.PredictiveBackHandler(enabled = page != Page.Library && !pageBackBlocked) { progress ->
+        try {
+            progress.collect { backPreview = it.progress.coerceIn(0f, 1f) }
+            backPreview = 0f
+            page = Page.Library
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            backPreview = 0f
+            throw e
+        }
+    }
+
     Box(Modifier.fillMaxSize()) {
         CompositionLocalProvider(LocalGlassBackdrop provides backdrop) {
             // 正文默认色。Material3 的 Text 取的是 LocalContentColor，而它的默认值是**黑色**——
@@ -776,7 +793,15 @@ private fun AppShell() {
                     else wheelList.getOrNull(wheelIndex)?.title
                 Box(Modifier.fillMaxSize()) {
                     // ── 采集层：背景 + 全部页面内容（玻璃唯一能采样到的东西）──
-                    Box(Modifier.fillMaxSize().layerBackdrop(backdrop)) {
+                    Box(
+                        Modifier.fillMaxSize().layerBackdrop(backdrop).graphicsLayer {
+                            // 预测性返回预览：跟手缩到 96% 并淡出到 85%
+                            val s = 1f - 0.04f * backPreview
+                            scaleX = s
+                            scaleY = s
+                            alpha = 1f - 0.15f * backPreview
+                        }
+                    ) {
                         AppBackground()
                         val pageShiftPx = with(androidx.compose.ui.platform.LocalDensity.current) { 24.dp.roundToPx() }
                         AnimatedContent(
@@ -786,7 +811,7 @@ private fun AppShell() {
                                 // FlClash 式 fade-through：旧页 90ms 内先淡出，新页再淡入 + 0.92→1 放大，
                                 // 两页不会同时半透明叠在一起（原来 260ms/200ms 交叉淡化时能看到两页重影）。
                                 // 另叠 24dp 的同向位移保留"往左/往右"的方向感。
-                                fadeThrough(slidePx = if (forward) pageShiftPx else -pageShiftPx)
+                                springPageThrough(slidePx = if (forward) pageShiftPx else -pageShiftPx)
                             },
                             label = "page",
                         ) { p ->
